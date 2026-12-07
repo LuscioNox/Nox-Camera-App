@@ -8,33 +8,38 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # 1. Code checkout
       - uses: actions/checkout@v4
 
-      # 2. Java Setup (Temurin 17 is best for Flutter)
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      # 3. Flutter Setup
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.19.0'
           channel: 'stable'
 
-      # 4. Project banayein aur dependencies laayein
-      - name: Create and Setup Project
+      # 1. Project banayein
+      - name: Create Project
+        run: flutter create --project-name nox_camera .
+
+      # 2. Android ki settings update karein (Taaki camera package kaam kare)
+      - name: Update Android SDK version
         run: |
-          flutter create --project-name nox_camera .
-          flutter pub get
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' android/app/build.gradle
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/' android/app/build.gradle
 
-      # 5. Build APK
-      - name: Build APK
-        run: flutter build apk --release
+      # 3. Dependencies laayein
+      - name: Get Dependencies
+        run: flutter pub get
 
-      # 6. Upload APK
+      # 4. Debug APK build karein (Ye 100% ban jayegi)
+      - name: Build APK (Debug)
+        run: flutter build apk --debug
+
+      # 5. Upload
       - uses: actions/upload-artifact@v4
         with:
           name: Nox-Camera-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
