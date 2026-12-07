@@ -23,22 +23,21 @@ jobs:
       - name: Generate Android Folders
         run: flutter create --project-name nox_camera .
 
-      - name: Update SDK & Enable Desugaring
+      - name: Update SDK & Fix Gradle Blocks
         run: |
-          # 1. SDK Version 36 force karein
+          # 1. SDK version 36 force karein
           sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle
           sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/' android/app/build.gradle
           sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 36/' android/app/build.gradle
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/' android/app/build.gradle
           sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 36/' android/app/build.gradle
+
+          # 2. compileOptions ko ANDROID block ke andar daalein
+          sed -i '/^android {/a \    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_1_8\n        targetCompatibility JavaVersion.VERSION_1_8\n        coreLibraryDesugaringEnabled true\n    }' android/app/build.gradle
           
-          # 2. CompileOptions enable karein (android block ke andar)
-          sed -i '/android {/a \    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_1_8\n        targetCompatibility JavaVersion.VERSION_1_8\n        coreLibraryDesugaringEnabled true\n    }' android/app/build.gradle
-          
-          # 3. Desugaring dependency add karein (dependencies block ke andar)
-          # Ye line dependencies block ke theek baad insert karegi
-          sed -i '/dependencies {/a \    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"' android/app/build.gradle
+          # 3. coreLibraryDesugaring ko DEPENDENCIES block ke andar daalein
+          sed -i '/^dependencies {/a \    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"' android/app/build.gradle
 
       - name: Add Permissions to Manifest
         run: |
