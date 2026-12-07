@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'dart:async'; // Timer ke liye
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:http/http.dart' as http;
@@ -45,12 +45,10 @@ class _CameraScreenState extends State<CameraScreen> {
   bool _isUploading = false;
   File? _lastCapturedMedia;
   
-  // Video Recording Variables
   bool _isVideoMode = false; 
   bool _isRecording = false;
   int _recordSeconds = 0;
   Timer? _timer;
-
   double _scale = 1.0; 
 
   @override
@@ -66,8 +64,6 @@ class _CameraScreenState extends State<CameraScreen> {
 
   Future<void> _initializeCamera(int index) async {
     if (_controller != null) await _controller!.dispose();
-    
-    // Audio enabled for Video Recording
     _controller = CameraController(cameras[index], ResolutionPreset.high, enableAudio: true);
     await _controller!.initialize();
     await _controller!.setFlashMode(_flashMode);
@@ -95,7 +91,6 @@ class _CameraScreenState extends State<CameraScreen> {
     });
   }
 
-  // --- PHOTO CAPTURE ---
   Future<void> _takePicture() async {
     if (!_controller!.value.isInitialized || _isUploading) return;
     
@@ -105,8 +100,7 @@ class _CameraScreenState extends State<CameraScreen> {
 
     try {
       final XFile file = await _controller!.takePicture();
-      await Gal.putImage(file.path); // Gallery me save
-
+      await Gal.putImage(file.path);
       setState(() { _lastCapturedMedia = File(file.path); });
       _uploadFile(File(file.path));
     } catch (e) {
@@ -114,7 +108,6 @@ class _CameraScreenState extends State<CameraScreen> {
     }
   }
 
-  // --- VIDEO RECORDING ---
   Future<void> _startRecording() async {
     if (!_controller!.value.isInitialized || _isRecording) return;
 
@@ -140,13 +133,13 @@ class _CameraScreenState extends State<CameraScreen> {
       _lastCapturedMedia = File(file.path);
     });
 
-    await Gal.putVideo(file.path); // Video Gallery me save
+    await Gal.putVideo(file.path);
     _uploadFile(File(file.path));
   }
 
   Future<void> _pickFromGallery() async {
     final ImagePicker picker = ImagePicker();
-    final XFile? media = await picker.pickMedia(); // Image ya Video dono select kar sakte hain
+    final XFile? media = await picker.pickMedia();
     if (media != null) {
       setState(() { _lastCapturedMedia = File(media.path); });
       _uploadFile(File(media.path));
@@ -205,10 +198,7 @@ class _CameraScreenState extends State<CameraScreen> {
       body: SafeArea(
         child: Stack(
           children: [
-            // 1. Camera Preview
             Positioned.fill(child: CameraPreview(_controller!)),
-
-            // 2. Recording Timer (Sirf tab dikhega jab recording on ho)
             if (_isRecording)
               Positioned(
                 top: 50, left: 0, right: 0,
@@ -223,8 +213,6 @@ class _CameraScreenState extends State<CameraScreen> {
                   ),
                 ),
               ),
-
-            // 3. Top Bar (Flash & Settings)
             Positioned(
               top: 20, left: 20, right: 20,
               child: Row(
@@ -238,8 +226,6 @@ class _CameraScreenState extends State<CameraScreen> {
                 ],
               ),
             ),
-
-            // 4. Uploading Indicator
             if (_isUploading)
               Container(
                 color: Colors.black54,
@@ -254,8 +240,6 @@ class _CameraScreenState extends State<CameraScreen> {
                   ),
                 ),
               ),
-
-            // 5. Bottom Controls
             Positioned(
               bottom: 30, left: 0, right: 0,
               child: Column(
@@ -264,7 +248,6 @@ class _CameraScreenState extends State<CameraScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      // Gallery Thumbnail
                       GestureDetector(
                         onTap: _isRecording ? null : _pickFromGallery,
                         child: Container(
@@ -279,8 +262,6 @@ class _CameraScreenState extends State<CameraScreen> {
                           child: _lastCapturedMedia == null ? const Icon(Icons.photo_library, color: Colors.white) : null,
                         ),
                       ),
-                      
-                      // Shutter Button (Photo / Video)
                       GestureDetector(
                         onTap: () {
                           if (_isVideoMode) {
@@ -309,14 +290,10 @@ class _CameraScreenState extends State<CameraScreen> {
                           ),
                         ),
                       ),
-
-                      // Switch Camera Button
                       _buildTopIcon(icon: Icons.cameraswitch, onTap: _switchCamera),
                     ],
                   ),
                   const SizedBox(height: 25),
-                  
-                  // Mode Selector (Photo / Video)
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
