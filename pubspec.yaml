@@ -15,6 +15,7 @@ dependencies:
   permission_handler: ^11.0.1
   image_picker: ^1.0.4
   crypto: ^3.0.3
+  gal: ^2.3.0 # Ye naya package gallery mein save karne ke liye hai
 
 flutter:
   uses-material-design: true
