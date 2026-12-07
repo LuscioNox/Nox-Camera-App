@@ -3,42 +3,53 @@ name: Build APK
 on:
   push:
     branches: [ "main" ]
+  workflow_dispatch: # Taaki aap manually bhi run kar sakein
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # 1. Code Download
       - uses: actions/checkout@v4
 
+      # 2. Java Setup
       - uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: 'zulu'
           java-version: '17'
 
+      # 3. Flutter Setup
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.19.0'
           channel: 'stable'
+          cache: true
 
-      # 1. Project banayein
-      - name: Create Project
+      # 4. Android aur iOS ke folders automatically banayein
+      - name: Generate Android Folders
         run: flutter create --project-name nox_camera .
 
-      # 2. Android ki settings update karein (Taaki camera package kaam kare)
-      - name: Update Android SDK version
+      # 5. Android Ki Settings Update Karein (Camera aur Mic ke liye zaroori)
+      - name: Update SDK Versions
         run: |
-          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' android/app/build.gradle
-          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/' android/app/build.gradle
+          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 34/' android/app/build.gradle
+          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/' android/app/build.gradle
+          sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 34/' android/app/build.gradle
 
-      # 3. Dependencies laayein
+      # 6. Permissions add karein (Bina iske app crash hogi)
+      - name: Add Permissions to Manifest
+        run: |
+          sed -i '/<application>/i \    <uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>' android/app/src/main/AndroidManifest.xml
+
+      # 7. Dependencies Download
       - name: Get Dependencies
         run: flutter pub get
 
-      # 4. Debug APK build karein (Ye 100% ban jayegi)
-      - name: Build APK (Debug)
+      # 8. Debug APK Build Karein (100% Success)
+      - name: Build APK
         run: flutter build apk --debug
 
-      # 5. Upload
+      # 9. APK Upload Karein
       - uses: actions/upload-artifact@v4
         with:
           name: Nox-Camera-APK
