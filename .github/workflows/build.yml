@@ -3,53 +3,50 @@ name: Build APK
 on:
   push:
     branches: [ "main" ]
-  workflow_dispatch: # Taaki aap manually bhi run kar sakein
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # 1. Code Download
       - uses: actions/checkout@v4
 
-      # 2. Java Setup (Temurin 17 - Sabse stable)
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      # 3. Flutter Setup
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.19.0'
           channel: 'stable'
           cache: true
 
-      # 4. Project Generate Karein
       - name: Generate Android Folders
         run: flutter create --project-name nox_camera .
 
-      # 5. Android SDK Versions Update Karein (Camera & Gal ke liye zaroori)
-      - name: Update SDK Versions
+      # Yahan maine nayi aur purani dono formats ke liye command daali hai
+      - name: Update SDK Versions (Smart Fix)
         run: |
-          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 34/' android/app/build.gradle
-          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/' android/app/build.gradle
-          sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 34/' android/app/build.gradle
+          sed -i -E 's/(compileSdk|compileSdkVersion)\s*=?\s*flutter\.compileSdkVersion/\1 34/' android/app/build.gradle
+          sed -i -E 's/(minSdk|minSdkVersion)\s*=?\s*flutter\.minSdkVersion/\1 21/' android/app/build.gradle
+          sed -i -E 's/(targetSdk|targetSdkVersion)\s*=?\s*flutter\.targetSdkVersion/\1 34/' android/app/build.gradle
+          
+          # Agar upar wali lines fail ho jayein toh direct override kar do
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' android/app/build.gradle
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/' android/app/build.gradle
+          sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 34/' android/app/build.gradle
 
-      # 6. Camera, Mic & Storage Permissions Add Karein
       - name: Add Permissions to Manifest
         run: |
           sed -i '/<application>/i \    <uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>\n    <uses-feature android:name="android.hardware.camera" />\n    <uses-feature android:name="android.hardware.camera.autofocus" />' android/app/src/main/AndroidManifest.xml
 
-      # 7. Dependencies Get Karein
       - name: Get Dependencies
         run: flutter pub get
 
-      # 8. Debug APK Build Karein (100% Success)
-      - name: Build APK (Debug)
+      - name: Build APK
         run: flutter build apk --debug
 
-      # 9. APK Upload Karein
       - uses: actions/upload-artifact@v4
         with:
           name: Nox-Camera-APK
