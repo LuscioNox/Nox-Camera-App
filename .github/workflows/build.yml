@@ -23,72 +23,54 @@ jobs:
       - name: Generate Android Folders
         run: flutter create --project-name nox_camera .
 
-      - name: Fix Android Build Settings (Mirror & Deps)
+      # Yahan hum Python script se sab kuch perfectly set kar rahe hain
+      - name: Fix Android Build (Force ExifInterface v1.3.7)
         run: |
           cat << 'EOF' > fix_gradle.py
           import re
 
-          # 1. settings.gradle mein Google Mirror add karein (Plugin dependencies ke liye)
-          settings_path = "android/settings.gradle"
-          with open(settings_path, "r") as f:
-              settings_content = f.read()
+          # --- 1. Fix app/build.gradle ---
+          path = "android/app/build.gradle"
+          with open(path, "r") as f:
+              content = f.read()
 
-          mirror = "maven { url = uri(\"https://maven-central.storage-download.googleapis.com/maven2/\") }"
-          if "maven-central.storage-download.googleapis.com" not in settings_content:
-              settings_content = settings_content.replace("repositories {", "repositories {\n        " + mirror)
+          # SDK versions update karein
+          content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", content)
+          content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", content)
+          content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", content)
+          content = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 21", content)
+          content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", content)
+          content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", content)
 
-          with open(settings_path, "w") as f:
-              f.write(settings_content)
+          # Desugaring enable karein
+          if "coreLibraryDesugaringEnabled true" not in content:
+              content = content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
 
-          # 2. Project-level build.gradle (R8 aur Mirror ke liye)
-          project_path = "android/build.gradle"
-          with open(project_path, "r") as f:
-              project_content = f.read()
+          # Dependencies block mein desugaring add karein
+          if "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs" not in content:
+              content = content.replace("dependencies {", "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:1.2.2'")
 
-          if "com.android.tools:r8:8.1.56" not in project_content:
-              project_content = re.sub(
-                  r"(buildscript\s*\{\s*dependencies\s*\{)",
-                  r"\1\n        classpath 'com.android.tools:r8:8.1.56'",
-                  project_content
-              )
-
-          if "maven-central.storage-download.googleapis.com" not in project_content:
-              project_content = project_content.replace("repositories {", "repositories {\n        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }")
-
-          with open(project_path, "w") as f:
-              f.write(project_content)
-
-          # 3. App-level build.gradle (SDK 36, Desugaring, ExifInterface Fix)
-          app_path = "android/app/build.gradle"
-          with open(app_path, "r") as f:
-              app_content = f.read()
-
-          app_content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", app_content)
-          app_content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", app_content)
-          app_content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", app_content)
-          app_content = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 21", app_content)
-          app_content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", app_content)
-          app_content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", app_content)
-
-          if "coreLibraryDesugaringEnabled true" not in app_content:
-              app_content = app_content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
-
-          deps = """
-              coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:1.2.2'
-              implementation 'androidx.exifinterface:exifinterface:1.4.1'
+          # SABSE IMPORTANT: ExifInterface ko 1.3.7 par FORCE karein
+          # Ye line Gradle ko batati hai ki chahe koi bhi version maange, sirf 1.3.7 use karo
+          force_block = """
+          configurations.all {
+              resolutionStrategy {
+                  force 'androidx.exifinterface:exifinterface:1.3.7'
+              }
+          }
           """
-          if "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs" not in app_content:
-              app_content = app_content.replace("dependencies {", "dependencies {" + deps)
+          if "force 'androidx.exifinterface:exifinterface:1.3.7'" not in content:
+              content += force_block
 
-          with open(app_path, "w") as f:
-              f.write(app_content)
+          with open(path, "w") as f:
+              f.write(content)
 
-          # 4. Permissions
+          # --- 2. Fix AndroidManifest.xml (Permissions) ---
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r") as f:
               manifest = f.read()
 
-          perms = """<uses-permission android:name="android.permission.CAMERA"/>
+          permissions = """<uses-permission android:name="android.permission.CAMERA"/>
               <uses-permission android:name="android.permission.RECORD_AUDIO"/>
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
               <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
@@ -96,7 +78,7 @@ jobs:
               <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
               """
           if "android.permission.CAMERA" not in manifest:
-              manifest = manifest.replace("<application", perms + "<application")
+              manifest = manifest.replace("<application", permissions + "<application")
 
           with open(manifest_path, "w") as f:
               f.write(manifest)
@@ -108,3 +90,8 @@ jobs:
 
       - name: Build APK
         run: flutter build apk --debug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nox-Camera-APK
+          path: build/app/outputs/flutter-apk/app-debug.apk
