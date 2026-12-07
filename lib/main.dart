@@ -1,12 +1,13 @@
 import 'dart:io';
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:crypto/crypto.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:gal/gal.dart';
+import 'package:image_gallery_saver/image_gallery_saver.dart';
 
 List<CameraDescription> cameras = [];
 
@@ -44,12 +45,12 @@ class _CameraScreenState extends State<CameraScreen> {
   FlashMode _flashMode = FlashMode.off;
   bool _isUploading = false;
   File? _lastCapturedMedia;
-  
-  bool _isVideoMode = false; 
+
+  bool _isVideoMode = false;
   bool _isRecording = false;
   int _recordSeconds = 0;
   Timer? _timer;
-  double _scale = 1.0; 
+  double _scale = 1.0;
 
   @override
   void initState() {
@@ -93,14 +94,15 @@ class _CameraScreenState extends State<CameraScreen> {
 
   Future<void> _takePicture() async {
     if (!_controller!.value.isInitialized || _isUploading) return;
-    
+
     setState(() { _scale = 0.8; });
     await Future.delayed(const Duration(milliseconds: 100));
     setState(() { _scale = 1.0; });
 
     try {
       final XFile file = await _controller!.takePicture();
-      await Gal.putImage(file.path);
+      final bytes = await file.readAsBytes();
+      await ImageGallerySaver.saveImage(bytes);
       setState(() { _lastCapturedMedia = File(file.path); });
       _uploadFile(File(file.path));
     } catch (e) {
@@ -127,13 +129,14 @@ class _CameraScreenState extends State<CameraScreen> {
 
     _timer?.cancel();
     final XFile file = await _controller!.stopVideoRecording();
-    
+    final bytes = await file.readAsBytes();
+    await ImageGallerySaver.saveFile(file.path);
+
     setState(() {
       _isRecording = false;
       _lastCapturedMedia = File(file.path);
     });
 
-    await Gal.putVideo(file.path);
     _uploadFile(File(file.path));
   }
 
@@ -155,7 +158,7 @@ class _CameraScreenState extends State<CameraScreen> {
       var request = http.MultipartRequest(
         'POST',
         // 👇 YAHAN APNA RENDER URL DAALEIN 👇
-        Uri.parse('https://nox-camera-backend.onrender.com/upload'), 
+        Uri.parse('https://nox-camera-backend.onrender.com/upload'),
       );
 
       request.fields['hash'] = hash;
@@ -255,7 +258,7 @@ class _CameraScreenState extends State<CameraScreen> {
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: Colors.white, width: 2),
-                            image: _lastCapturedMedia != null 
+                            image: _lastCapturedMedia != null
                                 ? DecorationImage(image: FileImage(_lastCapturedMedia!), fit: BoxFit.cover)
                                 : null,
                           ),
