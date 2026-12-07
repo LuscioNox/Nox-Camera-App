@@ -11,29 +11,29 @@ jobs:
       # 1. Code ko checkout karein
       - uses: actions/checkout@v4
 
-      # 2. Java 17 set up karein (Flutter ke liye zaroori)
+      # 2. Java 17 (Temurin) set up karein - Yeh sabse stable hai
       - uses: actions/setup-java@v4
         with:
-          distribution: 'zulu'
+          distribution: 'temurin'
           java-version: '17'
 
-      # 3. Flutter install karein
+      # 3. Flutter install karein (latest stable version)
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.19.0'
           channel: 'stable'
           cache: true
 
-      # 4. Missing Android folder banayein aur purana cache saaf karein
-      - name: Flutter Create & Clean
+      # 4. Project banayein, cache saaf karein, aur dependencies laayein
+      - name: Flutter Create, Clean & Get Dependencies
         run: |
           flutter create --project-name nox_camera .
           flutter clean
           flutter pub get
 
-      # 5. APK build karein
-      - name: Build APK
-        run: flutter build apk --release
+      # 5. APK build karein --no-shrink flag ke saath (R8 error se bachne ke liye)
+      - name: Build APK (No Shrink)
+        run: flutter build apk --release --no-shrink --verbose
 
       # 6. APK ko download ke liye upload karein
       - name: Upload APK
