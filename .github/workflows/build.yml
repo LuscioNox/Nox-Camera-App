@@ -23,23 +23,21 @@ jobs:
       - name: Generate Android Folders
         run: flutter create --project-name nox_camera .
 
-      # Android SDK ko 36 karein (photo_manager v3.9+ ke liye zaroori)
-      - name: Update Android SDK Versions
+      - name: Force SDK 36 & Enable Desugaring
         run: |
-          # Purane format ke liye
+          # 1. SDK version 36 force karein
           sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle
           sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/' android/app/build.gradle
           sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 36/' android/app/build.gradle
-          
-          # Naye format ke liye
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/' android/app/build.gradle
           sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 36/' android/app/build.gradle
-
-      # Java 8 compatibility add karein (exifinterface dexing error ke liye)
-      - name: Add Java Compatibility
-        run: |
-          sed -i '/android {/a \    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_1_8\n        targetCompatibility JavaVersion.VERSION_1_8\n    }' android/app/build.gradle
+          
+          # 2. Java 8 compatibility aur Desugaring enable karein (ExifInterface error fix)
+          sed -i '/android {/a \    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_1_8\n        targetCompatibility JavaVersion.VERSION_1_8\n        coreLibraryDesugaringEnabled true\n    }' android/app/build.gradle
+          
+          # 3. Desugaring library add karein
+          sed -i '/dependencies {/a \    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"' android/app/build.gradle
 
       - name: Add Permissions to Manifest
         run: |
