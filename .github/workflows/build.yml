@@ -23,8 +23,7 @@ jobs:
       - name: Generate Android Folders
         run: flutter create --project-name nox_camera .
 
-      # Yahan hum Python ka use karke build.gradle ko perfectly edit karenge
-      - name: Fix Android Build Settings (Python Script)
+      - name: Fix Android Build Settings (SDK & Desugaring)
         run: |
           python3 -c '
           import re
@@ -42,13 +41,14 @@ jobs:
           content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", content)
           content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", content)
 
-          # compileOptions mein desugaring add karein (ExifInterface error fix)
+          # compileOptions mein desugaring enable karein
           if "coreLibraryDesugaringEnabled true" not in content:
               content = content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
 
-          # Dependencies block mein desugaring library add karein
+          # Dependencies block mein compatible desugaring library add karein
+          # Yahan hum version 1.2.2 use kar rahe hain jo stable hai
           if "coreLibraryDesugaring \x27com.android.tools:desugar_jdk_libs" not in content:
-              content = content.replace("dependencies {", "dependencies {\n    coreLibraryDesugaring \x27com.android.tools:desugar_jdk_libs:2.1.4\x27")
+              content = content.replace("dependencies {", "dependencies {\n    coreLibraryDesugaring \x27com.android.tools:desugar_jdk_libs:1.2.2\x27")
 
           with open(path, "w") as f:
               f.write(content)
