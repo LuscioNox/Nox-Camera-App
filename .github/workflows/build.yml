@@ -8,19 +8,36 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # 1. Code ko checkout karein
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v5
+
+      # 2. Java 17 set up karein (Flutter ke liye zaroori)
+      - uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
+
+      # 3. Flutter install karein
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.16.0'
-      - run: flutter clean
-      - run: flutter create --project-name nox_camera .
-      - run: flutter pub get
-      - run: flutter build apk --release --verbose
-      - uses: actions/upload-artifact@v4
+          flutter-version: '3.19.0'
+          channel: 'stable'
+          cache: true
+
+      # 4. Missing Android folder banayein aur purana cache saaf karein
+      - name: Flutter Create & Clean
+        run: |
+          flutter create --project-name nox_camera .
+          flutter clean
+          flutter pub get
+
+      # 5. APK build karein
+      - name: Build APK
+        run: flutter build apk --release
+
+      # 6. APK ko download ke liye upload karein
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: Nox-Camera-APK
           path: build/app/outputs/flutter-apk/app-release.apk
