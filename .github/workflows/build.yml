@@ -23,25 +23,54 @@ jobs:
       - name: Generate Android Folders
         run: flutter create --project-name nox_camera .
 
-      - name: Update SDK & Fix Gradle Blocks
+      # Yahan hum Python ka use karke build.gradle ko perfectly edit karenge
+      - name: Fix Android Build Settings (Python Script)
         run: |
-          # 1. SDK version 36 force karein
-          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle
-          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/' android/app/build.gradle
-          sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 36/' android/app/build.gradle
-          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle
-          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/' android/app/build.gradle
-          sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 36/' android/app/build.gradle
+          python3 -c '
+          import re
 
-          # 2. compileOptions ko ANDROID block ke andar daalein
-          sed -i '/^android {/a \    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_1_8\n        targetCompatibility JavaVersion.VERSION_1_8\n        coreLibraryDesugaringEnabled true\n    }' android/app/build.gradle
-          
-          # 3. coreLibraryDesugaring ko DEPENDENCIES block ke andar daalein
-          sed -i '/^dependencies {/a \    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"' android/app/build.gradle
+          # --- 1. Fix app/build.gradle ---
+          path = "android/app/build.gradle"
+          with open(path, "r") as f:
+              content = f.read()
 
-      - name: Add Permissions to Manifest
-        run: |
-          sed -i '/<application>/i \    <uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>' android/app/src/main/AndroidManifest.xml
+          # SDK versions update karein (photo_manager ke liye)
+          content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", content)
+          content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", content)
+          content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", content)
+          content = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 21", content)
+          content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", content)
+          content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", content)
+
+          # compileOptions mein desugaring add karein (ExifInterface error fix)
+          if "coreLibraryDesugaringEnabled true" not in content:
+              content = content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
+
+          # Dependencies block mein desugaring library add karein
+          if "coreLibraryDesugaring \x27com.android.tools:desugar_jdk_libs" not in content:
+              content = content.replace("dependencies {", "dependencies {\n    coreLibraryDesugaring \x27com.android.tools:desugar_jdk_libs:2.1.4\x27")
+
+          with open(path, "w") as f:
+              f.write(content)
+
+          # --- 2. Fix AndroidManifest.xml (Permissions) ---
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r") as f:
+              manifest = f.read()
+
+          permissions = """<uses-permission android:name="android.permission.CAMERA"/>
+              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+              <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+              """
+          if "android.permission.CAMERA" not in manifest:
+              manifest = manifest.replace("<application", permissions + "<application")
+
+          with open(manifest_path, "w") as f:
+              f.write(manifest)
+          '
 
       - name: Get Dependencies
         run: flutter pub get
