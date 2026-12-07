@@ -23,37 +23,58 @@ jobs:
       - name: Generate Android Folders
         run: flutter create --project-name nox_camera .
 
-      - name: Fix Android Build Settings (SDK & Desugaring)
+      # --- YAHAN HUMNE R8 AUR EXIFINTERFACE KO FIX KARNE WALI SETTINGS DAALI HAIN ---
+      - name: Fix Android Build (R8 & ExifInterface)
         run: |
           python3 -c '
           import re
 
-          # --- 1. Fix app/build.gradle ---
-          path = "android/app/build.gradle"
-          with open(path, "r") as f:
-              content = f.read()
+          # 1. Project-level build.gradle mein R8 compiler upgrade karein (Tapsell FAQ fix)
+          project_gradle_path = "android/build.gradle"
+          with open(project_gradle_path, "r") as f:
+              project_content = f.read()
 
-          # SDK versions update karein (photo_manager ke liye)
-          content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", content)
-          content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", content)
-          content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", content)
-          content = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 21", content)
-          content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", content)
-          content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", content)
+          if "com.android.tools:r8:8.1.56" not in project_content:
+              # buildscript dependencies block find karke R8 classpath add karein
+              project_content = re.sub(
+                  r"(buildscript\s*\{\s*dependencies\s*\{)",
+                  r"\1\n        classpath \x27com.android.tools:r8:8.1.56\x27",
+                  project_content
+              )
 
-          # compileOptions mein desugaring enable karein
-          if "coreLibraryDesugaringEnabled true" not in content:
-              content = content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
+          with open(project_gradle_path, "w") as f:
+              f.write(project_content)
 
-          # Dependencies block mein compatible desugaring library add karein
-          # Yahan hum version 1.2.2 use kar rahe hain jo stable hai
-          if "coreLibraryDesugaring \x27com.android.tools:desugar_jdk_libs" not in content:
-              content = content.replace("dependencies {", "dependencies {\n    coreLibraryDesugaring \x27com.android.tools:desugar_jdk_libs:1.2.2\x27")
+          # 2. App-level build.gradle mein SDK, Desugaring aur ExifInterface version fix karein
+          app_gradle_path = "android/app/build.gradle"
+          with open(app_gradle_path, "r") as f:
+              app_content = f.read()
 
-          with open(path, "w") as f:
-              f.write(content)
+          # SDK versions
+          app_content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", app_content)
+          app_content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", app_content)
+          app_content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", app_content)
+          app_content = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 21", app_content)
+          app_content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", app_content)
+          app_content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", app_content)
 
-          # --- 2. Fix AndroidManifest.xml (Permissions) ---
+          # compileOptions
+          if "coreLibraryDesugaringEnabled true" not in app_content:
+              app_content = app_content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
+
+          # Dependencies: desugaring + exifinterface version force karein (1.4.1 stable hai)
+          # Ye line exifinterface ke version ko lock karegi taaki D8 crash na kare
+          deps_to_add = """
+              coreLibraryDesugaring \x27com.android.tools:desugar_jdk_libs:1.2.2\x27
+              implementation \x27androidx.exifinterface:exifinterface:1.4.1\x27
+          """
+          if "coreLibraryDesugaring \x27com.android.tools:desugar_jdk_libs" not in app_content:
+              app_content = app_content.replace("dependencies {", "dependencies {" + deps_to_add)
+
+          with open(app_gradle_path, "w") as f:
+              f.write(app_content)
+
+          # 3. Permissions (AndroidManifest.xml)
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r") as f:
               manifest = f.read()
