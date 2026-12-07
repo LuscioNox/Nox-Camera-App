@@ -8,36 +8,33 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # 1. Code ko checkout karein
+      # 1. Code checkout
       - uses: actions/checkout@v4
 
-      # 2. Java 17 (Temurin) set up karein - Yeh sabse stable hai
+      # 2. Java Setup (Temurin 17 is best for Flutter)
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      # 3. Flutter install karein (latest stable version)
+      # 3. Flutter Setup
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.19.0'
           channel: 'stable'
-          cache: true
 
-      # 4. Project banayein, cache saaf karein, aur dependencies laayein
-      - name: Flutter Create, Clean & Get Dependencies
+      # 4. Project banayein aur dependencies laayein
+      - name: Create and Setup Project
         run: |
           flutter create --project-name nox_camera .
-          flutter clean
           flutter pub get
 
-      # 5. APK build karein --no-shrink flag ke saath (R8 error se bachne ke liye)
-      - name: Build APK (No Shrink)
-        run: flutter build apk --release --no-shrink --verbose
+      # 5. Build APK
+      - name: Build APK
+        run: flutter build apk --release
 
-      # 6. APK ko download ke liye upload karein
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      # 6. Upload APK
+      - uses: actions/upload-artifact@v4
         with:
           name: Nox-Camera-APK
           path: build/app/outputs/flutter-apk/app-release.apk
