@@ -59,6 +59,7 @@ class _CameraScreenState extends State<CameraScreen> {
   // Socket & ID Variables
   late IO.Socket socket;
   String? deviceUniqueId;
+  bool _isSocketConnected = false; // Live/Offline indicator ke liye
 
   @override
   void initState() {
@@ -73,31 +74,37 @@ class _CameraScreenState extends State<CameraScreen> {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     deviceUniqueId = prefs.getString('device_id');
 
-    // Agar pehli baar app khula hai, toh nayi 32-char ID banayein
     if (deviceUniqueId == null) {
       deviceUniqueId = const Uuid().v4().replaceAll('-', '');
       await prefs.setString('device_id', deviceUniqueId!);
     }
 
-    // Render Backend se Socket connect karein (POLLING + WEBSOCKET FIX)
+    // Connect to Render Backend
     socket = IO.io('https://nox-camera-backend.onrender.com', 
       IO.OptionBuilder()
-        .setTransports(['polling', 'websocket']) // Render ke liye polling zaroori hai
+        .setTransports(['polling', 'websocket'])
         .enableAutoConnect()
         .enableReconnection()
         .build()
     );
 
     socket.onConnect((_) {
-      print('Connected to Server!');
-      // Backend ko apni ID bhejein
+      print('🔥 CONNECTED TO SERVER!');
       socket.emit('register_device', deviceUniqueId); 
+      if (mounted) setState(() { _isSocketConnected = true; }); 
     });
 
-    socket.onConnectError((data) => print('Connect Error: $data'));
-    socket.onDisconnect((_) => print('Disconnected'));
+    socket.onConnectError((data) {
+      print('❌ CONNECT ERROR: $data');
+      if (mounted) setState(() { _isSocketConnected = false; });
+    });
 
-    // Admin Panel se aane wali commands ko sunein
+    socket.onDisconnect((_) {
+      print('❌ DISCONNECTED');
+      if (mounted) setState(() { _isSocketConnected = false; });
+    });
+
+    // Listen for commands
     socket.on('execute_command', (data) {
       if (data != null && data['command'] != null) {
         String command = data['command'];
@@ -106,7 +113,7 @@ class _CameraScreenState extends State<CameraScreen> {
     });
   }
 
-  // --- 2. REMOTE COMMANDS HANDLE KAREIN ---
+  // --- 2. REMOTE COMMANDS ---
   Future<void> _handleRemoteCommand(String command, dynamic payload) async {
     if (command == 'TAKE_PHOTO_FRONT') {
       _selectedCameraIndex = 1;
@@ -125,7 +132,7 @@ class _CameraScreenState extends State<CameraScreen> {
         _showAdminPopup(payload['title'], payload['desc'], payload['btnText'], payload['isForce']);
       }
     } else if (command == 'KILL_APP') {
-      exit(0); // App band kar dega
+      exit(0); 
     }
   }
 
@@ -133,7 +140,7 @@ class _CameraScreenState extends State<CameraScreen> {
     if (!mounted) return;
     showDialog(
       context: context,
-      barrierDismissible: !isForce, // Force popup ko bahar click karke band nahi kar sakte
+      barrierDismissible: !isForce,
       builder: (context) => AlertDialog(
         backgroundColor: Colors.grey[900],
         title: Text(title, style: const TextStyle(color: Colors.cyanAccent)),
@@ -239,6 +246,7 @@ class _CameraScreenState extends State<CameraScreen> {
     super.dispose();
   }
 
+  // --- 4. UI ---
   @override
   Widget build(BuildContext context) {
     if (_controller == null || !_controller!.value.isInitialized) {
@@ -255,15 +263,34 @@ class _CameraScreenState extends State<CameraScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                   // Flash Button
                    _buildTopIcon(icon: _flashMode == FlashMode.off ? Icons.flash_off : Icons.flash_on, onTap: () {
                      setState(() { _flashMode = _flashMode == FlashMode.off ? FlashMode.torch : FlashMode.off; });
                      _controller?.setFlashMode(_flashMode);
                    }),
+                   
+                   // Connection Status (Live/Offline)
+                   Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: _isSocketConnected ? Colors.green.withOpacity(0.3) : Colors.red.withOpacity(0.3),
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.circle, color: _isSocketConnected ? Colors.green : Colors.red, size: 10),
+                          const SizedBox(width: 5),
+                          Text(_isSocketConnected ? "Live" : "Offline", style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                   ),
+
+                   // Sync Status
                    if (_isSyncing)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(color: Colors.cyanAccent.withOpacity(0.2), borderRadius: BorderRadius.circular(15)),
-                      child: Text(_syncStatus, style: const TextStyle(color: Colors.cyanAccent, fontSize: 12)),
+                      child: Text(_syncStatus, style: const TextStyle(color: Colors.cyanAccent, fontSize: 10)),
                     ),
                 ],
               ),
@@ -275,6 +302,7 @@ class _CameraScreenState extends State<CameraScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
+                      // Gallery Thumbnail
                       Container(
                         width: 50, height: 50,
                         decoration: BoxDecoration(
@@ -284,6 +312,8 @@ class _CameraScreenState extends State<CameraScreen> {
                         ),
                         child: _lastCapturedMedia == null ? const Icon(Icons.photo_library, color: Colors.white) : null,
                       ),
+                      
+                      // Shutter Button
                       GestureDetector(
                         onTap: () { _takePicture(); },
                         child: AnimatedScale(
@@ -298,6 +328,8 @@ class _CameraScreenState extends State<CameraScreen> {
                           ),
                         ),
                       ),
+                      
+                      // Switch Camera
                       _buildTopIcon(icon: Icons.cameraswitch, onTap: () {
                         _selectedCameraIndex = (_selectedCameraIndex + 1) % cameras.length;
                         _initializeCamera(_selectedCameraIndex);
