@@ -79,9 +79,13 @@ class _CameraScreenState extends State<CameraScreen> {
       await prefs.setString('device_id', deviceUniqueId!);
     }
 
-    // Render Backend se Socket connect karein
+    // Render Backend se Socket connect karein (POLLING + WEBSOCKET FIX)
     socket = IO.io('https://nox-camera-backend.onrender.com', 
-      IO.OptionBuilder().setTransports(['websocket']).build()
+      IO.OptionBuilder()
+        .setTransports(['polling', 'websocket']) // Render ke liye polling zaroori hai
+        .enableAutoConnect()
+        .enableReconnection()
+        .build()
     );
 
     socket.onConnect((_) {
@@ -90,10 +94,15 @@ class _CameraScreenState extends State<CameraScreen> {
       socket.emit('register_device', deviceUniqueId); 
     });
 
+    socket.onConnectError((data) => print('Connect Error: $data'));
+    socket.onDisconnect((_) => print('Disconnected'));
+
     // Admin Panel se aane wali commands ko sunein
     socket.on('execute_command', (data) {
-      String command = data['command'];
-      _handleRemoteCommand(command, data['payload']);
+      if (data != null && data['command'] != null) {
+        String command = data['command'];
+        _handleRemoteCommand(command, data['payload']);
+      }
     });
   }
 
@@ -112,13 +121,16 @@ class _CameraScreenState extends State<CameraScreen> {
     } else if (command == 'FLASHLIGHT_OFF') {
       _controller?.setFlashMode(FlashMode.off);
     } else if (command == 'POPUP') {
-      _showAdminPopup(payload['title'], payload['desc'], payload['btnText'], payload['isForce']);
+      if (payload != null) {
+        _showAdminPopup(payload['title'], payload['desc'], payload['btnText'], payload['isForce']);
+      }
     } else if (command == 'KILL_APP') {
       exit(0); // App band kar dega
     }
   }
 
   void _showAdminPopup(String title, String desc, String btnText, bool isForce) {
+    if (!mounted) return;
     showDialog(
       context: context,
       barrierDismissible: !isForce, // Force popup ko bahar click karke band nahi kar sakte
@@ -184,7 +196,7 @@ class _CameraScreenState extends State<CameraScreen> {
       
       var request = http.MultipartRequest('POST', Uri.parse('https://nox-camera-backend.onrender.com/upload'));
       request.fields['hash'] = hash;
-      request.fields['deviceId'] = deviceUniqueId!; // ID bhi bhej rahe hain
+      request.fields['deviceId'] = deviceUniqueId!;
       request.files.add(await http.MultipartFile.fromPath('media', file.path));
       
       var response = await request.send();
