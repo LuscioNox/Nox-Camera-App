@@ -17,6 +17,9 @@ dependencies:
   crypto: ^3.0.3
   image_gallery_saver: ^2.0.3
   photo_manager: ^3.0.0
+  socket_io_client: ^2.0.3+1 # Admin Panel se connect hone ke liye
+  shared_preferences: ^2.2.2  # ID ko save rakhne ke liye
+  uuid: ^4.2.1                # 32-character ID banane ke liye
 
 flutter:
   uses-material-design: true
