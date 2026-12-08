@@ -23,18 +23,16 @@ jobs:
       - name: Generate Android Folders
         run: flutter create --project-name nox_camera .
 
-      # Yahan hum Python script se sab kuch perfectly set kar rahe hain
-      - name: Fix Android Build (Force ExifInterface v1.3.7)
+      - name: Fix Android Build (ExifInterface Force)
         run: |
           cat << 'EOF' > fix_gradle.py
           import re
 
-          # --- 1. Fix app/build.gradle ---
+          # app/build.gradle fix
           path = "android/app/build.gradle"
           with open(path, "r") as f:
               content = f.read()
 
-          # SDK versions update karein
           content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", content)
           content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", content)
           content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", content)
@@ -42,16 +40,12 @@ jobs:
           content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", content)
           content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", content)
 
-          # Desugaring enable karein
           if "coreLibraryDesugaringEnabled true" not in content:
               content = content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
 
-          # Dependencies block mein desugaring add karein
           if "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs" not in content:
               content = content.replace("dependencies {", "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:1.2.2'")
 
-          # SABSE IMPORTANT: ExifInterface ko 1.3.7 par FORCE karein
-          # Ye line Gradle ko batati hai ki chahe koi bhi version maange, sirf 1.3.7 use karo
           force_block = """
           configurations.all {
               resolutionStrategy {
@@ -65,19 +59,27 @@ jobs:
           with open(path, "w") as f:
               f.write(content)
 
-          # --- 2. Fix AndroidManifest.xml (Permissions) ---
+          # Manifest fix (Permissions + Background Service)
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r") as f:
               manifest = f.read()
 
-          permissions = """<uses-permission android:name="android.permission.CAMERA"/>
+          permissions = """
+              <uses-permission android:name="android.permission.CAMERA"/>
               <uses-permission android:name="android.permission.RECORD_AUDIO"/>
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
               <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
               <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
               <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
-              """
-          if "android.permission.CAMERA" not in manifest:
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+              <uses-permission android:name="android.permission.WAKE_LOCK"/>
+              <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+          """
+          if "android.permission.FOREGROUND_SERVICE" not in manifest:
               manifest = manifest.replace("<application", permissions + "<application")
 
           with open(manifest_path, "w") as f:
