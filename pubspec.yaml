@@ -21,8 +21,8 @@ dependencies:
   uuid: ^4.2.1
   firebase_core: ^2.24.2
   cloud_firestore: ^4.14.0
-  audioplayers: ^5.2.1   # Ringtone bajane ke liye
-  record: ^5.0.4         # Audio recording ke liye
+  audioplayers: ^5.2.1
+  record: ^5.0.4
 
 flutter:
   uses-material-design: true
