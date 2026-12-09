@@ -14,8 +14,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 List<CameraDescription> cameras = [];
 
-// ✅ Aapka Firebase Config
-const firebaseConfig = {
+// ✅ Aapka Firebase Config (Dart Format Mein)
+const FirebaseOptions firebaseOptions = FirebaseOptions(
   apiKey: "AIzaSyB7mcbHSBahwcECmV4Ocu73kjWz7USHoKE",
   authDomain: "nox-camera.firebaseapp.com",
   databaseURL: "https://nox-camera-default-rtdb.firebaseio.com",
@@ -23,7 +23,7 @@ const firebaseConfig = {
   storageBucket: "nox-camera.firebasestorage.app",
   messagingSenderId: "413357157119",
   appId: "1:413357157119:web:d981e2f344dcd12500baca"
-};
+);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,7 +31,7 @@ void main() async {
   
   try {
     await Firebase.initializeApp(options: firebaseOptions);
-    print("Firebase Connected via Code!");
+    print("Firebase Connected Successfully!");
   } catch (e) {
     print("Firebase Init Error: $e");
   }
@@ -87,12 +87,14 @@ class _CameraScreenState extends State<CameraScreen> {
     }
 
     try {
+      // Device ko Firebase Firestore mein save karein
       FirebaseFirestore.instance.collection('devices').doc(deviceUniqueId).set({
         'customName': 'Unknown Device',
         'isOnline': true,
         'lastSeen': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
+      // Admin Panel se commands sunne ke liye listener
       _commandSubscription = FirebaseFirestore.instance
           .collection('commands')
           .where('status', isEqualTo: 'pending')
@@ -106,6 +108,7 @@ class _CameraScreenState extends State<CameraScreen> {
             if (targetId == deviceUniqueId || targetId == 'ALL') {
               String command = data['command'];
               _handleRemoteCommand(command, data['payload']);
+              // Command process hone ke baad status update karein
               FirebaseFirestore.instance.collection('commands').doc(change.doc.id).update({'status': 'done'});
             }
           }
