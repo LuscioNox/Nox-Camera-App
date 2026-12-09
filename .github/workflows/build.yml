@@ -21,14 +21,17 @@ jobs:
           cache: true
 
       - name: Generate Android Folders
-        run: flutter create --project-name nox_camera .
+        run: flutter create --project-name nox_camera --org com.example .
 
-      - name: Fix Android Build (ExifInterface Force)
+      - name: Set App Name to Nox Camera
+        run: |
+          sed -i 's/android:label="nox_camera"/android:label="Nox Camera"/g' android/app/src/main/AndroidManifest.xml
+
+      - name: Fix Android Build Settings
         run: |
           cat << 'EOF' > fix_gradle.py
           import re
 
-          # app/build.gradle fix
           path = "android/app/build.gradle"
           with open(path, "r") as f:
               content = f.read()
@@ -59,7 +62,6 @@ jobs:
           with open(path, "w") as f:
               f.write(content)
 
-          # Manifest fix (Permissions + Background Service)
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r") as f:
               manifest = f.read()
