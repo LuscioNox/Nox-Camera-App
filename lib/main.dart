@@ -14,8 +14,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 List<CameraDescription> cameras = [];
 
-// ✅ Aapka Firebase Config (Sahi Format Mein)
-// Your web app's Firebase configuration
+// ✅ Aapka Firebase Config
 const firebaseConfig = {
   apiKey: "AIzaSyB7mcbHSBahwcECmV4Ocu73kjWz7USHoKE",
   authDomain: "nox-camera.firebaseapp.com",
