@@ -19,7 +19,7 @@ dependencies:
   photo_manager: ^3.0.0
   shared_preferences: ^2.2.2
   uuid: ^4.2.1
-  # Firebase Packages
+  # Firebase Packages (Ye zaroori hain)
   firebase_core: ^2.24.2
   cloud_firestore: ^4.14.0
 
