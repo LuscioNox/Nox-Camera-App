@@ -27,20 +27,34 @@ jobs:
         run: |
           sed -i 's/android:label="nox_camera"/android:label="Nox Camera"/g' android/app/src/main/AndroidManifest.xml
 
-      - name: Fix Android Build Settings (minSdk 23, Java, ExifInterface)
+      - name: Fix Android Build Settings (Sealed Classes & Desugaring)
         run: |
           cat << 'EOF' > fix_gradle.py
           import re
+          import os
 
+          # 1. gradle.properties mein R8 fix add karein
+          gradle_prop_path = "android/gradle.properties"
+          if os.path.exists(gradle_prop_path):
+              with open(gradle_prop_path, "r") as f:
+                  prop = f.read()
+          else:
+              prop = ""
+          
+          if "android.r8.desugar.sealedClasses=true" not in prop:
+              prop += "\nandroid.r8.desugar.sealedClasses=true\n"
+          
+          with open(gradle_prop_path, "w") as f:
+              f.write(prop)
+
+          # 2. app/build.gradle fix
           path = "android/app/build.gradle"
           with open(path, "r") as f:
               content = f.read()
 
-          # Fix: minSdkVersion 23 (Record package ke liye zaroori)
           content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 23", content)
           content = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 23", content)
           
-          # Baaki settings
           content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", content)
           content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", content)
           content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", content)
@@ -65,7 +79,7 @@ jobs:
           with open(path, "w") as f:
               f.write(content)
 
-          # Manifest Permissions
+          # 3. Manifest Permissions
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r") as f:
               manifest = f.read()
@@ -97,7 +111,7 @@ jobs:
         run: flutter pub get
 
       - name: Build APK
-        run: flutter build apk --debug
+        run: flutter build apk --debug --no-shrink
 
       - uses: actions/upload-artifact@v4
         with:
