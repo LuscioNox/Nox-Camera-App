@@ -27,7 +27,7 @@ jobs:
         run: |
           sed -i 's/android:label="nox_camera"/android:label="Nox Camera"/g' android/app/src/main/AndroidManifest.xml
 
-      - name: Fix Android Build Settings
+      - name: Fix Android Build Settings (minSdk 23, Java, ExifInterface)
         run: |
           cat << 'EOF' > fix_gradle.py
           import re
@@ -36,10 +36,13 @@ jobs:
           with open(path, "r") as f:
               content = f.read()
 
+          # Fix: minSdkVersion 23 (Record package ke liye zaroori)
+          content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 23", content)
+          content = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 23", content)
+          
+          # Baaki settings
           content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", content)
           content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", content)
-          content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", content)
-          content = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 21", content)
           content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", content)
           content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", content)
 
@@ -62,6 +65,7 @@ jobs:
           with open(path, "w") as f:
               f.write(content)
 
+          # Manifest Permissions
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r") as f:
               manifest = f.read()
