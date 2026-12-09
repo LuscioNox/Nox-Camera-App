@@ -14,9 +14,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 List<CameraDescription> cameras = [];
 
-// ==========================================================
-// 🔥 YAHAN APNA FIREBASE CONFIG PASTE KAREIN (Bina { } ke) 🔥
-// ==========================================================
+// ✅ Aapka Firebase Config (Sahi Format Mein)
+// Your web app's Firebase configuration
 const firebaseConfig = {
   apiKey: "AIzaSyB7mcbHSBahwcECmV4Ocu73kjWz7USHoKE",
   authDomain: "nox-camera.firebaseapp.com",
@@ -25,13 +24,12 @@ const firebaseConfig = {
   storageBucket: "nox-camera.firebasestorage.app",
   messagingSenderId: "413357157119",
   appId: "1:413357157119:web:d981e2f344dcd12500baca"
-}; ==========================================================
+};
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   cameras = await availableCameras();
   
-  // Firebase Initialize (Code ke through)
   try {
     await Firebase.initializeApp(options: firebaseOptions);
     print("Firebase Connected via Code!");
@@ -90,14 +88,12 @@ class _CameraScreenState extends State<CameraScreen> {
     }
 
     try {
-      // Firebase Firestore mein device register karein
       FirebaseFirestore.instance.collection('devices').doc(deviceUniqueId).set({
         'customName': 'Unknown Device',
         'isOnline': true,
         'lastSeen': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
-      // Commands ko listen karein
       _commandSubscription = FirebaseFirestore.instance
           .collection('commands')
           .where('status', isEqualTo: 'pending')
