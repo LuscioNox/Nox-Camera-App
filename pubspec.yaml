@@ -19,9 +19,10 @@ dependencies:
   photo_manager: ^3.0.0
   shared_preferences: ^2.2.2
   uuid: ^4.2.1
-  # Firebase Packages
   firebase_core: ^2.24.2
   cloud_firestore: ^4.14.0
+  audioplayers: ^5.2.1   # Ringtone bajane ke liye
+  record: ^5.0.4         # Audio recording ke liye
 
 flutter:
   uses-material-design: true
