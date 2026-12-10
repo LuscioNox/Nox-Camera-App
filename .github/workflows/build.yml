@@ -28,7 +28,7 @@ jobs:
         run: |
           sed -i 's/android:label="nox_camera"/android:label="Nox Camera"/g' android/app/src/main/AndroidManifest.xml
 
-      - name: Fix Android Build Settings (100% Robust Fix)
+      - name: Fix Android Build Settings (Final Fix for AAPT2 & SDK)
         run: |
           cat << 'EOF' > fix_gradle.py
           import re
@@ -41,8 +41,11 @@ jobs:
               with open(gradle_prop_path, "r") as f:
                   prop = f.read()
           
+          # AAPT2 aur R8 fix
           if "android.r8.desugar.sealedClasses=true" not in prop:
               prop += "\nandroid.r8.desugar.sealedClasses=true\n"
+          if "android.aapt2Version=7.4.0" not in prop:
+              prop += "android.aapt2Version=7.4.0\n"
           
           with open(gradle_prop_path, "w") as f:
               f.write(prop)
@@ -52,13 +55,13 @@ jobs:
           with open(path, "r") as f:
               content = f.read()
 
-          # SDK Versions (compileSdk 36 for photo_manager, minSdk 23 for record)
-          content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", content)
-          content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", content)
+          # SDK Versions
+          content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 34", content)
+          content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 34", content)
           content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 23", content)
           content = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 23", content)
-          content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", content)
-          content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", content)
+          content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 34", content)
+          content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 34", content)
 
           # Enable Desugaring
           if "coreLibraryDesugaringEnabled true" not in content:
