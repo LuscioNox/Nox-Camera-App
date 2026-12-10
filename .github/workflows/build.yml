@@ -28,68 +28,25 @@ jobs:
         run: |
           sed -i 's/android:label="nox_camera"/android:label="Nox Camera"/g' android/app/src/main/AndroidManifest.xml
 
-      - name: Fix Android Build Settings
+      - name: Fix Android Build Settings (100% Fix)
         run: |
-          cat << 'EOF' > fix_gradle.py
-          import re
-          import os
+          # 1. SDK Versions fix karein (record package ke liye minSdk 23 chahiye)
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/g' android/app/build.gradle
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/g' android/app/build.gradle
+          sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 34/g' android/app/build.gradle
+          
+          # 2. Desugaring Enable karein
+          if ! grep -q "coreLibraryDesugaringEnabled" android/app/build.gradle; then
+            sed -i '/compileOptions {/a \        coreLibraryDesugaringEnabled true' android/app/build.gradle
+          fi
+          
+          # 3. Desugaring Library add karein (Ye line error fix karegi)
+          if ! grep -q "desugar_jdk_libs" android/app/build.gradle; then
+            sed -i '/dependencies {/a \    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.4"' android/app/build.gradle
+          fi
 
-          # 1. gradle.properties fix
-          gradle_prop_path = "android/gradle.properties"
-          if os.path.exists(gradle_prop_path):
-              with open(gradle_prop_path, "r") as f:
-                  prop = f.read()
-          else:
-              prop = ""
-          if "android.r8.desugar.sealedClasses=true" not in prop:
-              prop += "\nandroid.r8.desugar.sealedClasses=true\n"
-          with open(gradle_prop_path, "w") as f:
-              f.write(prop)
-
-          # 2. app/build.gradle fix
-          path = "android/app/build.gradle"
-          with open(path, "r") as f:
-              content = f.read()
-
-          content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 23", content)
-          content = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 23", content)
-          content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", content)
-          content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", content)
-          content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", content)
-          content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", content)
-
-          # Enable Desugaring
-          if "coreLibraryDesugaringEnabled true" not in content:
-              content = content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
-
-          # Forcefully add Desugaring Dependency
-          if "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs" not in content:
-              # Find the dependencies block
-              match = re.search(r"dependencies\s*\{", content)
-              if match:
-                  insert_pos = match.end()
-                  content = content[:insert_pos] + "\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n" + content[insert_pos:]
-              else:
-                  # Fallback: append a new dependencies block
-                  content += "\n\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
-
-          force_block = """
-          configurations.all {
-              resolutionStrategy {
-                  force 'androidx.exifinterface:exifinterface:1.3.7'
-              }
-          }
-          """
-          if "force 'androidx.exifinterface:exifinterface:1.3.7'" not in content:
-              content += force_block
-          with open(path, "w") as f:
-              f.write(content)
-
-          # 3. Manifest Permissions
-          manifest_path = "android/app/src/main/AndroidManifest.xml"
-          with open(manifest_path, "r") as f:
-              manifest = f.read()
-          permissions = """
+          # 4. Manifest Permissions add karein
+          cat << 'EOF' > permissions.txt
               <uses-permission android:name="android.permission.CAMERA"/>
               <uses-permission android:name="android.permission.RECORD_AUDIO"/>
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
@@ -103,13 +60,8 @@ jobs:
               <uses-permission android:name="android.permission.WAKE_LOCK"/>
               <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-          """
-          if "android.permission.FOREGROUND_SERVICE" not in manifest:
-              manifest = manifest.replace("<application", permissions + "<application")
-          with open(manifest_path, "w") as f:
-              f.write(manifest)
           EOF
-          python3 fix_gradle.py
+          sed -i '/<application/e cat permissions.txt' android/app/src/main/AndroidManifest.xml
 
       - name: Get Dependencies
         run: flutter pub get
