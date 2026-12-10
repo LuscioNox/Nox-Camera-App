@@ -15,7 +15,6 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
           
-      # Yahan Flutter Version 3.22.0 kar diya hai
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.22.0' 
@@ -35,7 +34,7 @@ jobs:
           import re
           import os
 
-          # gradle.properties fix
+          # 1. gradle.properties fix
           gradle_prop_path = "android/gradle.properties"
           if os.path.exists(gradle_prop_path):
               with open(gradle_prop_path, "r") as f:
@@ -47,7 +46,7 @@ jobs:
           with open(gradle_prop_path, "w") as f:
               f.write(prop)
 
-          # app/build.gradle fix
+          # 2. app/build.gradle fix
           path = "android/app/build.gradle"
           with open(path, "r") as f:
               content = f.read()
@@ -59,10 +58,20 @@ jobs:
           content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", content)
           content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", content)
 
+          # Enable Desugaring
           if "coreLibraryDesugaringEnabled true" not in content:
               content = content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
+
+          # Forcefully add Desugaring Dependency
           if "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs" not in content:
-              content = content.replace("dependencies {", "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:1.2.2'")
+              # Find the dependencies block
+              match = re.search(r"dependencies\s*\{", content)
+              if match:
+                  insert_pos = match.end()
+                  content = content[:insert_pos] + "\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n" + content[insert_pos:]
+              else:
+                  # Fallback: append a new dependencies block
+                  content += "\n\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
 
           force_block = """
           configurations.all {
@@ -76,7 +85,7 @@ jobs:
           with open(path, "w") as f:
               f.write(content)
 
-          # Manifest Permissions
+          # 3. Manifest Permissions
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r") as f:
               manifest = f.read()
