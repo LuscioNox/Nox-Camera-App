@@ -14,9 +14,11 @@ jobs:
         with:
           distribution: 'zulu'
           java-version: '17'
+          
+      # Yahan Flutter Version 3.22.0 kar diya hai
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.19.0'
+          flutter-version: '3.22.0' 
           channel: 'stable'
           cache: true
 
@@ -33,7 +35,7 @@ jobs:
           import re
           import os
 
-          # 1. gradle.properties fix
+          # gradle.properties fix
           gradle_prop_path = "android/gradle.properties"
           if os.path.exists(gradle_prop_path):
               with open(gradle_prop_path, "r") as f:
@@ -45,7 +47,7 @@ jobs:
           with open(gradle_prop_path, "w") as f:
               f.write(prop)
 
-          # 2. app/build.gradle fix
+          # app/build.gradle fix
           path = "android/app/build.gradle"
           with open(path, "r") as f:
               content = f.read()
@@ -74,7 +76,7 @@ jobs:
           with open(path, "w") as f:
               f.write(content)
 
-          # 3. Manifest Permissions
+          # Manifest Permissions
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r") as f:
               manifest = f.read()
