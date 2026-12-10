@@ -22,7 +22,7 @@ dependencies:
   firebase_core: ^2.24.2
   cloud_firestore: ^4.14.0
   audioplayers: ^5.2.1
-  record: ^5.0.4
+  record: ^4.4.2   # 👈 Purana stable version (Sealed classes error fix)
 
 flutter:
   uses-material-design: true
