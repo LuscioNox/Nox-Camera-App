@@ -138,21 +138,19 @@ jobs:
           EOF
           python3 fix_gradle.py
 
-      - name: Fix gal package build.gradle (Missing compileSdk)
+      - name: Fix gal package build.gradle (Robust Patch)
         run: |
           GAL_PATH=$(find ~/.pub-cache/hosted/pub.dev/ -maxdepth 1 -type d -name "gal-*" | head -n 1)
           if [ -n "$GAL_PATH" ]; then
             echo "Found gal package at: $GAL_PATH"
             BUILD_GRADLE="$GAL_PATH/android/build.gradle"
             if [ -f "$BUILD_GRADLE" ]; then
-              # Replace flutter.compileSdkVersion with 34
-              if grep -q "compileSdk = flutter.compileSdkVersion" "$BUILD_GRADLE"; then
-                sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' "$BUILD_GRADLE"
-                echo "Patched compileSdk in gal build.gradle"
-              fi
-              # Add namespace if missing
+              # Replace "compileSdk flutter.compileSdkVersion" with "compileSdk 34"
+              sed -i 's/compileSdk flutter.compileSdkVersion/compileSdk 34/' "$BUILD_GRADLE"
+              echo "Patched compileSdk in gal build.gradle"
+              # Also ensure namespace is present
               if ! grep -q "namespace" "$BUILD_GRADLE"; then
-                sed -i "/android {/a \    namespace 'com.example.gal'" "$BUILD_GRADLE"
+                sed -i "/android {/a \    namespace 'studio.midoridesign.gal'" "$BUILD_GRADLE"
                 echo "Added namespace to gal build.gradle"
               fi
             fi
