@@ -28,13 +28,13 @@ jobs:
         run: |
           sed -i 's/android:label="nox_camera"/android:label="Nox Camera"/g' android/app/src/main/AndroidManifest.xml
 
-      - name: Fix Android Build Settings (Robust & Final)
+      - name: Fix Android Build Settings (Stable Version)
         run: |
           cat << 'EOF' > fix_gradle.py
           import re
           import os
 
-          # 1. gradle.properties fix (NO AAPT2 override, let AGP handle it)
+          # 1. gradle.properties
           gradle_prop_path = "android/gradle.properties"
           prop = ""
           if os.path.exists(gradle_prop_path):
@@ -43,37 +43,37 @@ jobs:
           
           if "android.r8.desugar.sealedClasses=true" not in prop:
               prop += "\nandroid.r8.desugar.sealedClasses=true\n"
+          if "android.useAndroidX=true" not in prop:
+              prop += "android.useAndroidX=true\n"
           
           with open(gradle_prop_path, "w") as f:
               f.write(prop)
 
-          # 2. app/build.gradle fix
+          # 2. app/build.gradle
           path = "android/app/build.gradle"
           with open(path, "r") as f:
               content = f.read()
 
-          # Set compileSdk to 34 (stable)
-          content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 34", content)
-          content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 34", content)
-          # Set minSdk to 23 (for record package)
+          # SDK Versions (compileSdk 35, minSdk 23)
+          content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 35", content)
+          content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 35", content)
           content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 23", content)
           content = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 23", content)
-          # Set targetSdk to 34
-          content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 34", content)
-          content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 34", content)
+          content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 35", content)
+          content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 35", content)
 
           # Enable Desugaring
           if "coreLibraryDesugaringEnabled true" not in content:
               content = content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
 
-          # Forcefully add Desugaring Dependency
+          # Forcefully add Desugaring Dependency (STABLE VERSION 2.0.4)
           if "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs" not in content:
               match = re.search(r"dependencies\s*\{", content)
               if match:
                   insert_pos = match.end()
-                  content = content[:insert_pos] + "\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n" + content[insert_pos:]
+                  content = content[:insert_pos] + "\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n" + content[insert_pos:]
               else:
-                  content += "\n\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+                  content += "\n\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
 
           # Force ExifInterface Version
           force_block = """
