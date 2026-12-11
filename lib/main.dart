@@ -5,7 +5,7 @@ import 'package:camera/camera.dart';
 import 'package:http/http.dart' as http;
 import 'package:crypto/crypto.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:image_gallery_saver/image_gallery_saver.dart';
+import 'package:gal/gal.dart'; // 👈 ImageGallerySaver hata kar Gal add kiya
 import 'package:photo_manager/photo_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -191,9 +191,9 @@ class _CameraScreenState extends State<CameraScreen> {
     _saveAndUpload(File(file.path));
   }
 
+  // 👇 YAHAN UPDATE KIYA GAYA HAI (Gal.putImage use kiya hai)
   Future<void> _saveAndUpload(File file) async {
-    final bytes = await file.readAsBytes();
-    await ImageGallerySaver.saveImage(bytes);
+    await Gal.putImage(file.path); 
     _uploadFile(file);
   }
 
