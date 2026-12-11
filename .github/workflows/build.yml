@@ -1,160 +1,31 @@
-name: Build APK
+name: nox_camera
+description: A camera app for family backup.
+publish_to: 'none'
+version: 1.0.0+1
 
-on:
-  push:
-    branches: [ "main" ]
-  workflow_dispatch:
+environment:
+  sdk: '>=3.0.0 <4.0.0'
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '17'
-          
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.22.0' 
-          channel: 'stable'
-          cache: true
+dependencies:
+  flutter:
+    sdk: flutter
+  camera: ^0.10.5
+  http: ^1.1.0
+  path_provider: ^2.1.1
+  permission_handler: ^11.0.1
+  image_picker: ^1.0.4
+  crypto: ^3.0.3
+  gal: ^2.3.0
+  photo_manager: ^3.0.0
+  shared_preferences: ^2.2.2
+  uuid: ^4.2.1
+  firebase_core: ^2.24.2
+  cloud_firestore: ^4.14.0
+  audioplayers: ^5.2.1
+  record: ^5.2.1
 
-      - name: Generate Android Folders
-        run: flutter create --project-name nox_camera --org com.example .
+dependency_overrides:
+  record_platform_interface: 1.0.2
 
-      - name: Set App Name to Nox Camera
-        run: |
-          sed -i 's/android:label="nox_camera"/android:label="Nox Camera"/g' android/app/src/main/AndroidManifest.xml
-
-      - name: Fix Android Build Settings (Gradle 8.7 & AGP 8.6.0)
-        run: |
-          cat << 'EOF' > fix_gradle.py
-          import re
-          import os
-
-          # 1. Update Gradle Wrapper to 8.7
-          wrapper_path = "android/gradle/wrapper/gradle-wrapper.properties"
-          if os.path.exists(wrapper_path):
-              with open(wrapper_path, "r") as f:
-                  wrapper_content = f.read()
-              wrapper_content = re.sub(r"distributionUrl=.*", "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-all.zip", wrapper_content)
-              with open(wrapper_path, "w") as f:
-                  f.write(wrapper_content)
-
-          # 2. gradle.properties
-          gradle_prop_path = "android/gradle.properties"
-          prop = ""
-          if os.path.exists(gradle_prop_path):
-              with open(gradle_prop_path, "r") as f:
-                  prop = f.read()
-          
-          if "android.r8.desugar.sealedClasses=true" not in prop:
-              prop += "\nandroid.r8.desugar.sealedClasses=true\n"
-          
-          with open(gradle_prop_path, "w") as f:
-              f.write(prop)
-
-          # 3. settings.gradle (AGP 8.6.0)
-          settings_path = "android/settings.gradle"
-          with open(settings_path, "r") as f:
-              settings_content = f.read()
-          settings_content = re.sub(r"com.android.application.*?version.*?[\'\"].*?[\'\"]", "com.android.application\" version \"8.6.0\"", settings_content)
-          with open(settings_path, "w") as f:
-              f.write(settings_content)
-
-          # 4. app/build.gradle
-          path = "android/app/build.gradle"
-          with open(path, "r") as f:
-              content = f.read()
-
-          # SDK Versions (compileSdk 36, minSdk 23)
-          content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", content)
-          content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", content)
-          content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 23", content)
-          content = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 23", content)
-          content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", content)
-          content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", content)
-
-          # Enable Desugaring
-          if "coreLibraryDesugaringEnabled true" not in content:
-              content = content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
-
-          # Desugaring Dependency
-          if "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs" not in content:
-              match = re.search(r"dependencies\s*\{", content)
-              if match:
-                  insert_pos = match.end()
-                  content = content[:insert_pos] + "\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n" + content[insert_pos:]
-              else:
-                  content += "\n\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
-
-          # Force ExifInterface Version
-          force_block = """
-          configurations.all {
-              resolutionStrategy {
-                  force 'androidx.exifinterface:exifinterface:1.3.7'
-              }
-          }
-          """
-          if "force 'androidx.exifinterface:exifinterface:1.3.7'" not in content:
-              content += force_block
-          
-          with open(path, "w") as f:
-              f.write(content)
-
-          # 5. Manifest Permissions
-          manifest_path = "android/app/src/main/AndroidManifest.xml"
-          with open(manifest_path, "r") as f:
-              manifest = f.read()
-          
-          permissions = """
-              <uses-permission android:name="android.permission.CAMERA"/>
-              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
-              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
-              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
-              <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
-              <uses-permission android:name="android.permission.WAKE_LOCK"/>
-              <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
-              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-          """
-          if "android.permission.FOREGROUND_SERVICE" not in manifest:
-              manifest = manifest.replace("<application", permissions + "<application")
-          
-          with open(manifest_path, "w") as f:
-              f.write(manifest)
-          EOF
-          python3 fix_gradle.py
-
-      - name: Fix Plugin Namespace Issue (image_gallery_saver)
-        run: |
-          # image_gallery_saver plugin ka path dhoondein
-          PLUGIN_PATH=$(find ~/.pub-cache/hosted/pub.dev/ -maxdepth 1 -type d -name "image_gallery_saver-*" | head -n 1)
-          if [ -n "$PLUGIN_PATH" ]; then
-            echo "Found plugin at: $PLUGIN_PATH"
-            BUILD_GRADLE="$PLUGIN_PATH/android/build.gradle"
-            if [ -f "$BUILD_GRADLE" ]; then
-              # Agar namespace pehle se nahi hai, toh add karein
-              if ! grep -q "namespace" "$BUILD_GRADLE"; then
-                sed -i "/android {/a \    namespace 'com.example.imagegallery_saver'" "$BUILD_GRADLE"
-                echo "Namespace added to image_gallery_saver"
-              fi
-            fi
-          fi
-
-      - name: Get Dependencies
-        run: flutter pub get
-
-      - name: Build APK
-        run: flutter build apk --debug --no-shrink
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Nox-Camera-APK
-          path: build/app/outputs/flutter-apk/app-debug.apk
+flutter:
+  uses-material-design: true
