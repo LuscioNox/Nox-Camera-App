@@ -28,13 +28,22 @@ jobs:
         run: |
           sed -i 's/android:label="nox_camera"/android:label="Nox Camera"/g' android/app/src/main/AndroidManifest.xml
 
-      - name: Fix Android Build Settings (SDK 36 & AGP Upgrade)
+      - name: Fix Android Build Settings (Gradle 8.7 & AGP 8.6.0)
         run: |
           cat << 'EOF' > fix_gradle.py
           import re
           import os
 
-          # 1. gradle.properties
+          # 1. Update Gradle Wrapper to 8.7
+          wrapper_path = "android/gradle/wrapper/gradle-wrapper.properties"
+          if os.path.exists(wrapper_path):
+              with open(wrapper_path, "r") as f:
+                  wrapper_content = f.read()
+              wrapper_content = re.sub(r"distributionUrl=.*", "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-all.zip", wrapper_content)
+              with open(wrapper_path, "w") as f:
+                  f.write(wrapper_content)
+
+          # 2. gradle.properties
           gradle_prop_path = "android/gradle.properties"
           prop = ""
           if os.path.exists(gradle_prop_path):
@@ -47,21 +56,20 @@ jobs:
           with open(gradle_prop_path, "w") as f:
               f.write(prop)
 
-          # 2. settings.gradle (AGP version update)
+          # 3. settings.gradle (AGP 8.6.0)
           settings_path = "android/settings.gradle"
           with open(settings_path, "r") as f:
               settings_content = f.read()
-          # Upgrade AGP to 8.6.0
           settings_content = re.sub(r"com.android.application.*?version.*?[\'\"].*?[\'\"]", "com.android.application\" version \"8.6.0\"", settings_content)
           with open(settings_path, "w") as f:
               f.write(settings_content)
 
-          # 3. app/build.gradle
+          # 4. app/build.gradle
           path = "android/app/build.gradle"
           with open(path, "r") as f:
               content = f.read()
 
-          # SDK Versions (compileSdk 36 for photo_manager)
+          # SDK Versions (compileSdk 36, minSdk 23)
           content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", content)
           content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", content)
           content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 23", content)
@@ -96,7 +104,7 @@ jobs:
           with open(path, "w") as f:
               f.write(content)
 
-          # 4. Manifest Permissions
+          # 5. Manifest Permissions
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r") as f:
               manifest = f.read()
