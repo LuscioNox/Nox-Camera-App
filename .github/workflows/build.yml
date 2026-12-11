@@ -132,6 +132,22 @@ jobs:
           EOF
           python3 fix_gradle.py
 
+      - name: Fix Plugin Namespace Issue (image_gallery_saver)
+        run: |
+          # image_gallery_saver plugin ka path dhoondein
+          PLUGIN_PATH=$(find ~/.pub-cache/hosted/pub.dev/ -maxdepth 1 -type d -name "image_gallery_saver-*" | head -n 1)
+          if [ -n "$PLUGIN_PATH" ]; then
+            echo "Found plugin at: $PLUGIN_PATH"
+            BUILD_GRADLE="$PLUGIN_PATH/android/build.gradle"
+            if [ -f "$BUILD_GRADLE" ]; then
+              # Agar namespace pehle se nahi hai, toh add karein
+              if ! grep -q "namespace" "$BUILD_GRADLE"; then
+                sed -i "/android {/a \    namespace 'com.example.imagegallery_saver'" "$BUILD_GRADLE"
+                echo "Namespace added to image_gallery_saver"
+              fi
+            fi
+          fi
+
       - name: Get Dependencies
         run: flutter pub get
 
