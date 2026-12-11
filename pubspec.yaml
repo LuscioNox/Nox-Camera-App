@@ -15,7 +15,7 @@ dependencies:
   permission_handler: ^11.0.1
   image_picker: ^1.0.4
   crypto: ^3.0.3
-  image_gallery_saver: ^2.0.3
+  gal: ^2.3.0
   photo_manager: ^3.0.0
   shared_preferences: ^2.2.2
   uuid: ^4.2.1
@@ -24,7 +24,6 @@ dependencies:
   audioplayers: ^5.2.1
   record: ^5.2.1
 
-# 👇 Ye naya section add karein (Linux build error fix)
 dependency_overrides:
   record_platform_interface: 1.0.2
 
