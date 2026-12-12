@@ -28,7 +28,7 @@ jobs:
         run: |
           sed -i 's/android:label="nox_camera"/android:label="Nox Camera"/g' android/app/src/main/AndroidManifest.xml
 
-      - name: Fix Android Build Settings (Gradle 8.7, AGP 8.6.0, NDK)
+      - name: Fix Main Android Build Settings
         run: |
           cat << 'EOF' > fix_gradle.py
           import re
@@ -69,13 +69,11 @@ jobs:
           with open(path, "r") as f:
               content = f.read()
 
-          # NDK Version set karein (Error fix)
           if "ndkVersion" not in content:
               content = content.replace("compileSdkVersion", "ndkVersion \"26.1.10909125\"\n    compileSdkVersion")
           else:
               content = re.sub(r"ndkVersion\s+.*", "ndkVersion \"26.1.10909125\"", content)
 
-          # SDK Versions (compileSdk 36, minSdk 23)
           content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", content)
           content = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 36", content)
           content = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 23", content)
@@ -83,20 +81,15 @@ jobs:
           content = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 36", content)
           content = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 36", content)
 
-          # Enable Desugaring
           if "coreLibraryDesugaringEnabled true" not in content:
               content = content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
 
-          # Desugaring Dependency
           if "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs" not in content:
               match = re.search(r"dependencies\s*\{", content)
               if match:
                   insert_pos = match.end()
                   content = content[:insert_pos] + "\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n" + content[insert_pos:]
-              else:
-                  content += "\n\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
 
-          # Force ExifInterface Version
           force_block = """
           configurations.all {
               resolutionStrategy {
@@ -129,32 +122,46 @@ jobs:
               <uses-permission android:name="android.permission.WAKE_LOCK"/>
               <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
           """
           if "android.permission.FOREGROUND_SERVICE" not in manifest:
               manifest = manifest.replace("<application", permissions + "<application")
-          
           with open(manifest_path, "w") as f:
               f.write(manifest)
           EOF
           python3 fix_gradle.py
 
-      - name: Fix gal package build.gradle (Robust Patch)
+      - name: Patch All Plugins (Namespace & SDK Fix)
         run: |
-          GAL_PATH=$(find ~/.pub-cache/hosted/pub.dev/ -maxdepth 1 -type d -name "gal-*" | head -n 1)
-          if [ -n "$GAL_PATH" ]; then
-            echo "Found gal package at: $GAL_PATH"
-            BUILD_GRADLE="$GAL_PATH/android/build.gradle"
-            if [ -f "$BUILD_GRADLE" ]; then
-              # Replace "compileSdk flutter.compileSdkVersion" with "compileSdk 34"
-              sed -i 's/compileSdk flutter.compileSdkVersion/compileSdk 34/' "$BUILD_GRADLE"
-              echo "Patched compileSdk in gal build.gradle"
-              # Also ensure namespace is present
-              if ! grep -q "namespace" "$BUILD_GRADLE"; then
-                sed -i "/android {/a \    namespace 'studio.midoridesign.gal'" "$BUILD_GRADLE"
-                echo "Added namespace to gal build.gradle"
-              fi
-            fi
-          fi
+          python3 -c '
+          import os
+          import re
+          import glob
+
+          pub_cache = os.path.expanduser("~/.pub-cache/hosted/pub.dev/")
+          plugins_to_fix = ["gal-*", "screenshot-*", "flutter_local_notifications-*", "record_android-*"]
+
+          for pattern in plugins_to_fix:
+              for plugin_dir in glob.glob(os.path.join(pub_cache, pattern)):
+                  build_gradle = os.path.join(plugin_dir, "android", "build.gradle")
+                  if os.path.exists(build_gradle):
+                      with open(build_gradle, "r") as f:
+                          content = f.read()
+                      
+                      # Fix compileSdk
+                      content = re.sub(r"compileSdk\s+flutter\.compileSdkVersion", "compileSdk 34", content)
+                      content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 34", content)
+                      
+                      # Fix Namespace
+                      if "namespace" not in content:
+                          plugin_name = os.path.basename(plugin_dir).split("-")[0]
+                          # Inject namespace inside android { ... }
+                          content = re.sub(r"android\s*\{", f"android {{\n    namespace \x27com.example.{plugin_name}\x27", content)
+                      
+                      with open(build_gradle, "w") as f:
+                          f.write(content)
+                      print(f"Patched: {plugin_dir}")
+          '
 
       - name: Get Dependencies
         run: flutter pub get
