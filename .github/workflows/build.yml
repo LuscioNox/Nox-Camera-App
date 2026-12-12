@@ -84,11 +84,14 @@ jobs:
           if "coreLibraryDesugaringEnabled true" not in content:
               content = content.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
 
+          # ✅ FIX: Desugaring dependency ko dependencies block ke andar force-add karein
           if "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs" not in content:
               match = re.search(r"dependencies\s*\{", content)
               if match:
                   insert_pos = match.end()
                   content = content[:insert_pos] + "\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n" + content[insert_pos:]
+              else:
+                  content += "\n\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
 
           force_block = """
           configurations.all {
@@ -122,7 +125,6 @@ jobs:
               <uses-permission android:name="android.permission.WAKE_LOCK"/>
               <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
           """
           if "android.permission.FOREGROUND_SERVICE" not in manifest:
               manifest = manifest.replace("<application", permissions + "<application")
@@ -148,14 +150,11 @@ jobs:
                       with open(build_gradle, "r") as f:
                           content = f.read()
                       
-                      # Fix compileSdk
                       content = re.sub(r"compileSdk\s+flutter\.compileSdkVersion", "compileSdk 34", content)
                       content = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 34", content)
                       
-                      # Fix Namespace
                       if "namespace" not in content:
                           plugin_name = os.path.basename(plugin_dir).split("-")[0]
-                          # Inject namespace inside android { ... }
                           content = re.sub(r"android\s*\{", f"android {{\n    namespace \x27com.example.{plugin_name}\x27", content)
                       
                       with open(build_gradle, "w") as f:
