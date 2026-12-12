@@ -25,6 +25,7 @@ dependencies:
   record: ^5.2.1
   screenshot: ^3.0.0
   flutter_local_notifications: ^17.0.0
+  flutter_background_service: ^5.0.5
 
 dependency_overrides:
   record_platform_interface: 1.0.2
